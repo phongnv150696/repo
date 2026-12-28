@@ -72,10 +72,10 @@ std::unique_ptr<Http> Ota::SetupHttp() {
  * Specification: https://ccnphfhqs21z.feishu.cn/wiki/FjW6wZmisimNBBkov6OcmfvknVd
  */
 esp_err_t Ota::CheckVersion() {
-    // --- BẮT ĐẦU ĐOẠN SỬA ---
-    ESP_LOGW(TAG, "⏩ OTA Check SKIPPED for Local Server (Bỏ qua check update)");
-    return ESP_OK; // <--- Thêm dòng này để thoát ngay lập tức
-    // --- KẾT THÚC ĐOẠN SỬA ---
+#ifdef CONFIG_USE_LOCAL_SERVER
+    ESP_LOGW(TAG, "⏩ OTA Check SKIPPED for Local Server");
+    return ESP_OK;
+#endif
     auto& board = Board::GetInstance();
     auto app_desc = esp_app_get_description();
 

@@ -274,6 +274,7 @@ void AudioService::AudioOutputTask() {
             esp_timer_start_periodic(audio_power_timer_, AUDIO_POWER_CHECK_INTERVAL_MS * 1000);
             codec_->EnableOutput(true);
         }
+        ESP_LOGI(TAG, "[AudioOutputTask] Playing %d samples", task->pcm.size());  // <-- Thêm dòng này
         codec_->OutputData(task->pcm);
 
         /* Update the last output time */
@@ -300,6 +301,11 @@ void AudioService::OpusCodecTask() {
                 (!audio_encode_queue_.empty() && audio_send_queue_.size() < MAX_SEND_PACKETS_IN_QUEUE) ||
                 (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
         });
+        
+        // Log AFTER wait completes
+        ESP_LOGI(TAG, "[OpusCodecTask] decode_queue=%d, playback_queue=%d, encode_queue=%d", 
+            audio_decode_queue_.size(), audio_playback_queue_.size(), audio_encode_queue_.size());
+        
         if (service_stopped_) {
             break;
         }
@@ -308,6 +314,8 @@ void AudioService::OpusCodecTask() {
         if (!audio_decode_queue_.empty() && audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE) {
             auto packet = std::move(audio_decode_queue_.front());
             audio_decode_queue_.pop_front();
+            ESP_LOGI(TAG, "[OpusCodecTask] Decoding packet size=%d, sample_rate=%d", 
+                packet->payload.size(), packet->sample_rate);
             audio_queue_cv_.notify_all();
             lock.unlock();
 
@@ -317,12 +325,15 @@ void AudioService::OpusCodecTask() {
 
             SetDecodeSampleRate(packet->sample_rate, packet->frame_duration);
             if (opus_decoder_->Decode(std::move(packet->payload), task->pcm)) {
+                ESP_LOGI(TAG, "[OpusCodecTask] Decoded successfully, pcm_size=%d", task->pcm.size());
+                
                 // Resample if the sample rate is different
                 if (opus_decoder_->sample_rate() != codec_->output_sample_rate()) {
                     int target_size = output_resampler_.GetOutputSamples(task->pcm.size());
                     std::vector<int16_t> resampled(target_size);
                     output_resampler_.Process(task->pcm.data(), task->pcm.size(), resampled.data());
                     task->pcm = std::move(resampled);
+                    ESP_LOGI(TAG, "[OpusCodecTask] Resampled to %d samples", task->pcm.size());
                 }
 
                 lock.lock();

@@ -390,12 +390,21 @@ void Application::Start() {
     // Update the status bar immediately to show the network state
     display->UpdateStatusBar(true);
 
+    // Apply assets (wake words, themes, etc.)
+    // Ensure assets are loaded before protocol initialization
+    if (Assets::GetInstance().Apply()) {
+         ESP_LOGI(TAG, "Assets loaded successfully");
+    } else {
+         ESP_LOGE(TAG, "Failed to load assets");
+    }
+
     // Check for new assets version
-    CheckAssetsVersion();
+    // CheckAssetsVersion();
 
     // Check for new firmware version or get the MQTT broker address
+    // Check for new firmware version or get the MQTT broker address
     Ota ota;
-    CheckNewVersion(ota);
+    // CheckNewVersion(ota);
 
     // Initialize the protocol
     display->SetStatus(Lang::Strings::LOADING_PROTOCOL);
@@ -405,10 +414,10 @@ void Application::Start() {
     mcp_server.AddCommonTools();
     mcp_server.AddUserOnlyTools();
 
-    // --- SỬA BẮT ĐẦU ---
-    
-    // Comment toàn bộ đoạn if/else cũ lại để vô hiệu hóa nó:
-    /*
+#ifdef CONFIG_USE_LOCAL_SERVER
+    ESP_LOGI(TAG, "🚀 Using Websocket Protocol for Local Server");
+    protocol_ = std::make_unique<WebsocketProtocol>();
+#else
     if (ota.HasMqttConfig()) {
         protocol_ = std::make_unique<MqttProtocol>();
     } else if (ota.HasWebsocketConfig()) {
@@ -417,11 +426,7 @@ void Application::Start() {
         ESP_LOGW(TAG, "No protocol specified in the OTA config, using MQTT");
         protocol_ = std::make_unique<MqttProtocol>();
     }
-    */
-
-    // Thêm dòng này để BẮT BUỘC dùng WebSocket:
-    ESP_LOGI(TAG, "🚀 FORCE: Switching to Websocket Protocol for Local Server");
-    protocol_ = std::make_unique<WebsocketProtocol>();
+#endif
 
     // --- SỬA KẾT THÚC ---
 
@@ -434,9 +439,9 @@ void Application::Start() {
         xEventGroupSetBits(event_group_, MAIN_EVENT_ERROR);
     });
     protocol_->OnIncomingAudio([this](std::unique_ptr<AudioStreamPacket> packet) {
-        if (device_state_ == kDeviceStateSpeaking) {
-            audio_service_.PushPacketToDecodeQueue(std::move(packet));
-        }
+    ESP_LOGI(TAG, "OnIncomingAudio: state=%s, packet size=%d", STATE_STRINGS[device_state_], packet->payload.size());
+    // Always push to decode queue, the audio service will handle it
+    audio_service_.PushPacketToDecodeQueue(std::move(packet));
     });
     protocol_->OnAudioChannelOpened([this, codec, &board]() {
         board.SetPowerSaveMode(false);
@@ -456,16 +461,19 @@ void Application::Start() {
     protocol_->OnIncomingJson([this, display](const cJSON* root) {
         // Parse JSON data
         auto type = cJSON_GetObjectItem(root, "type");
-        if (strcmp(type->valuestring, "tts") == 0) {
+        ESP_LOGI(TAG, "OnIncomingJson: type=%s", type ? type->valuestring : "null");
+        
+        if (type && strcmp(type->valuestring, "tts") == 0) {
             auto state = cJSON_GetObjectItem(root, "state");
-            if (strcmp(state->valuestring, "start") == 0) {
-                Schedule([this]() {
-                    aborted_ = false;
-                    if (device_state_ == kDeviceStateIdle || device_state_ == kDeviceStateListening) {
-                        SetDeviceState(kDeviceStateSpeaking);
-                    }
-                });
-            } else if (strcmp(state->valuestring, "stop") == 0) {
+            ESP_LOGI(TAG, "TTS message received: state=%s", state ? state->valuestring : "null");
+            if (state && strcmp(state->valuestring, "start") == 0) {
+                ESP_LOGI(TAG, "TTS START - Setting device state to SPEAKING");
+                aborted_ = false;
+                if (device_state_ == kDeviceStateIdle || device_state_ == kDeviceStateListening) {
+                    SetDeviceState(kDeviceStateSpeaking);
+                }
+            } else if (state && strcmp(state->valuestring, "stop") == 0) {
+                ESP_LOGI(TAG, "TTS STOP signal received");
                 Schedule([this]() {
                     if (device_state_ == kDeviceStateSpeaking) {
                         if (listening_mode_ == kListeningModeManualStop) {
@@ -475,7 +483,7 @@ void Application::Start() {
                         }
                     }
                 });
-            } else if (strcmp(state->valuestring, "sentence_start") == 0) {
+            } else if (state && strcmp(state->valuestring, "sentence_start") == 0) {
                 auto text = cJSON_GetObjectItem(root, "text");
                 if (cJSON_IsString(text)) {
                     ESP_LOGI(TAG, "<< %s", text->valuestring);
@@ -484,7 +492,7 @@ void Application::Start() {
                     });
                 }
             }
-        } else if (strcmp(type->valuestring, "stt") == 0) {
+        } else if (type && strcmp(type->valuestring, "stt") == 0) {
             auto text = cJSON_GetObjectItem(root, "text");
             if (cJSON_IsString(text)) {
                 ESP_LOGI(TAG, ">> %s", text->valuestring);
@@ -492,24 +500,23 @@ void Application::Start() {
                     display->SetChatMessage("user", message.c_str());
                 });
             }
-        } else if (strcmp(type->valuestring, "llm") == 0) {
+        } else if (type && strcmp(type->valuestring, "llm") == 0) {
             auto emotion = cJSON_GetObjectItem(root, "emotion");
             if (cJSON_IsString(emotion)) {
                 Schedule([this, display, emotion_str = std::string(emotion->valuestring)]() {
                     display->SetEmotion(emotion_str.c_str());
                 });
             }
-        } else if (strcmp(type->valuestring, "mcp") == 0) {
+        } else if (type && strcmp(type->valuestring, "mcp") == 0) {
             auto payload = cJSON_GetObjectItem(root, "payload");
             if (cJSON_IsObject(payload)) {
                 McpServer::GetInstance().ParseMessage(payload);
             }
-        } else if (strcmp(type->valuestring, "system") == 0) {
+        } else if (type && strcmp(type->valuestring, "system") == 0) {
             auto command = cJSON_GetObjectItem(root, "command");
             if (cJSON_IsString(command)) {
                 ESP_LOGI(TAG, "System command: %s", command->valuestring);
                 if (strcmp(command->valuestring, "reboot") == 0) {
-                    // Do a reboot if user requests a OTA update
                     Schedule([this]() {
                         Reboot();
                     });
@@ -517,7 +524,7 @@ void Application::Start() {
                     ESP_LOGW(TAG, "Unknown system command: %s", command->valuestring);
                 }
             }
-        } else if (strcmp(type->valuestring, "alert") == 0) {
+        } else if (type && strcmp(type->valuestring, "alert") == 0) {
             auto status = cJSON_GetObjectItem(root, "status");
             auto message = cJSON_GetObjectItem(root, "message");
             auto emotion = cJSON_GetObjectItem(root, "emotion");
@@ -527,7 +534,7 @@ void Application::Start() {
                 ESP_LOGW(TAG, "Alert command requires status, message and emotion");
             }
 #if CONFIG_RECEIVE_CUSTOM_MESSAGE
-        } else if (strcmp(type->valuestring, "custom") == 0) {
+        } else if (type && strcmp(type->valuestring, "custom") == 0) {
             auto payload = cJSON_GetObjectItem(root, "payload");
             ESP_LOGI(TAG, "Received custom message: %s", cJSON_PrintUnformatted(root));
             if (cJSON_IsObject(payload)) {
@@ -538,7 +545,7 @@ void Application::Start() {
                 ESP_LOGW(TAG, "Invalid custom message format: missing payload");
             }
 #endif
-        } else {
+        } else if (type) {
             ESP_LOGW(TAG, "Unknown message type: %s", type->valuestring);
         }
     });

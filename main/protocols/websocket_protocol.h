@@ -29,6 +29,8 @@ private:
     void ParseServerHello(const cJSON* root);
     bool SendText(const std::string& text) override;
     std::string GetHelloMessage();
+    
+    std::vector<uint8_t> buffer_;
 };
 
 #endif

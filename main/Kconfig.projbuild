@@ -2,9 +2,51 @@ menu "Xiaozhi Assistant"
 
 config OTA_URL
     string "Default OTA URL"
-    default "https://api.tenclass.net/xiaozhi/ota/"
+    default ""
     help
         The application will access this URL to check for new firmwares and server address.
+
+menu "Local Server Configuration"
+    config USE_LOCAL_SERVER
+        bool "Use Local Server"
+        default y
+        help
+            Enable this to use a local WebSocket server instead of the cloud service.
+
+    config LOCAL_SERVER_URL
+        string "Local Server URL"
+        default "wss://YOUR_CLOUDFLARE_TUNNEL_DOMAIN/xiaozhi/v1/"
+        depends on USE_LOCAL_SERVER
+        help
+            The WebSocket URL of your server.
+            Use ws:// for plain local LAN access.
+            Use wss:// for Cloudflare Tunnel or any public HTTPS tunnel, for example:
+            wss://xxxx.trycloudflare.com/xiaozhi/v1/
+
+    config LOCAL_SERVER_TOKEN
+        string "Local Server Token"
+        default "123456"
+        depends on USE_LOCAL_SERVER
+        help
+            Auth token for the local server.
+
+    config LOCAL_SERVER_PROTOCOL_VERSION
+        int "Local Server Protocol Version"
+        range 1 3
+        default 3
+        depends on USE_LOCAL_SERVER
+        help
+            Protocol version used for local WebSocket server handshake.
+            Use 3 for XiaoZhi v2 server. Use 1 for legacy/custom servers.
+
+    config LOCAL_SERVER_SKIP_HELLO_WAIT
+        bool "Skip waiting for server hello (compat mode)"
+        default n
+        depends on USE_LOCAL_SERVER
+        help
+            If enabled, device will continue even when server does not respond
+            with a standard hello message in time.
+endmenu
 
 choice
     prompt "Flash Assets"

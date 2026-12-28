@@ -149,6 +149,8 @@ void McpServer::AddUserOnlyTools() {
         });
 
     // Firmware upgrade
+    // Firmware upgrade
+    /*
     AddUserOnlyTool("self.upgrade_firmware", "Upgrade firmware from a specific URL. This will download and install the firmware, then reboot the device.",
         PropertyList({
             Property("url", kPropertyTypeString, "The URL of the firmware binary file to download and install")
@@ -169,6 +171,7 @@ void McpServer::AddUserOnlyTools() {
             
             return true;
         });
+    */
 
     // Display control
 #ifdef HAVE_LVGL
@@ -189,6 +192,8 @@ void McpServer::AddUserOnlyTools() {
             });
 
 #if CONFIG_LV_USE_SNAPSHOT
+#if CONFIG_LV_USE_SNAPSHOT
+        /*
         AddUserOnlyTool("self.screen.snapshot", "Snapshot the screen and upload it to a specific URL",
             PropertyList({
                 Property("url", kPropertyTypeString),
@@ -282,6 +287,8 @@ void McpServer::AddUserOnlyTools() {
                 display->SetPreviewImage(std::move(image));
                 return true;
             });
+        */
+#endif // CONFIG_LV_USE_SNAPSHOT
 #endif // CONFIG_LV_USE_SNAPSHOT
     }
 #endif // HAVE_LVGL
@@ -289,6 +296,10 @@ void McpServer::AddUserOnlyTools() {
     // Assets download url
     auto& assets = Assets::GetInstance();
     if (assets.partition_valid()) {
+    // Assets download url
+    auto& assets = Assets::GetInstance();
+    if (assets.partition_valid()) {
+        /*
         AddUserOnlyTool("self.assets.set_download_url", "Set the download url for the assets",
             PropertyList({
                 Property("url", kPropertyTypeString)
@@ -299,6 +310,8 @@ void McpServer::AddUserOnlyTools() {
                 settings.SetString("download_url", url);
                 return true;
             });
+        */
+    }
     }
 }
 
