@@ -42,7 +42,8 @@ jobs:
           EOF
           idf.py set-target esp32s3
           idf.py build
-          idf.py merge-bin -o xiaozhi-esp32s3-vi-VN.bin
+          idf.py merge-bin
+          cp build/merged-binary.bin xiaozhi-esp32s3-vi-VN.bin
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
